@@ -1,3 +1,4 @@
+import { sessionData } from './fixtures';
 import { allPermissions } from './fixtures';
 import { test, expect, Page, Route } from './fixtures';
 
@@ -27,8 +28,10 @@ async function setup(page: Page) {
     await page.route('**/api/**', async route => {
         const url = new URL(route.request().url());
         const path = url.pathname;
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('test-customer-token') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } });
         if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 });
-        if (path.endsWith('/auth/admin/login')) return route.fulfill({ json: envelope({ token: 'test-customer-token' }) });
+        if (path.endsWith('/auth/admin/login')) return route.fulfill({ json: envelope(sessionData('test-customer-token')) });
         expect(route.request().headers()['authorization']).toBe('Bearer test-customer-token');
         if (path.endsWith('/admin/cities/options')) {
             state.cityCalls.push(url);

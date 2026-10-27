@@ -1,3 +1,4 @@
+import { sessionData } from './fixtures';
 import { allPermissions } from './fixtures';
 import { test, expect, Page } from './fixtures';
 
@@ -9,10 +10,12 @@ async function mockApi(page: Page, dashboardStatus = 200) {
     await page.route('http://127.0.0.1:8000/api/**', async route => {
         if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204 });
         const path = new URL(route.request().url()).pathname;
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('test-only-token') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } });
         const headers = route.request().headers();
         if (path.endsWith('/auth/admin/login')) {
             expect(route.request().postDataJSON()).toEqual({ email: 'admin@example.test', password: 'password', preferred_language: 'en' });
-            return route.fulfill({ json: envelope({token: 'test-only-token'}) });
+            return route.fulfill({ json: envelope(sessionData('test-only-token')) });
         }
         expect(headers['authorization']).toBe('Bearer test-only-token');
         expect(['en', 'ar']).toContain(headers['accept-language']);
@@ -67,10 +70,10 @@ test('login uses the contract, shows API data, and logout clears access', async 
     await expect(page.locator('table')).toContainText('Completed');
     await expect(page.locator('.metric').first()).toContainText('31');
     expect(await page.evaluate(() => JSON.stringify({...localStorage}))).not.toContain('test-only-token');
-    expect(await page.evaluate(() => sessionStorage.getItem('octogear.admin.session'))).toContain('test-only-token');
+    expect(await page.evaluate(() => localStorage.getItem('octogear.admin.session'))).not.toContain('test-only-token');
     await page.getByRole('button', {name: 'Sign out', exact: true}).click();
     await expect(page).toHaveURL('/login');
-    expect(await page.evaluate(() => sessionStorage.getItem('octogear.admin.session'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('octogear.admin.session'))).toBeNull();
     await page.goto('/overview');
     await expect(page).toHaveURL('/login');
 });
@@ -137,7 +140,7 @@ test('runtime API URL routes requests and tokens only to the configured server',
     await page.route('**/app-config.json', route => route.fulfill({json:{apiBaseUrl:'https://api.example.test/api'}}));
     await page.route('https://api.example.test/api/**', route => {
         requests.push(route.request().url());
-        if (route.request().url().endsWith('/login')) return route.fulfill({json:envelope({token:'alternate-token'})});
+        if (route.request().url().endsWith('/login')) return route.fulfill({json:envelope(sessionData('alternate-token'))});
         expect(route.request().headers()['authorization']).toBe('Bearer alternate-token');
         return route.fulfill({json:envelope(route.request().url().endsWith('/profile') ? profile : overview)});
     });
@@ -188,7 +191,7 @@ test('revoked or blocked saved sessions are removed before rendering protected c
         await page.reload();
         await expect(page).toHaveURL('/login');
         await expect(page.getByText('Test Administrator')).toHaveCount(0);
-        expect(await page.evaluate(() => sessionStorage.getItem('octogear.admin.session'))).toBeNull();
+        expect(await page.evaluate(() => localStorage.getItem('octogear.admin.session'))).toBeNull();
         await page.unroute('**/api/admin/profile');
     }
 });
@@ -201,7 +204,7 @@ test('temporary session verification failure preserves login and retries without
     await page.reload();
     await expect(page.getByRole('heading', {name:'Unable to verify your session'})).toBeVisible();
     await expect(page.getByText('Test Administrator')).toHaveCount(0);
-    expect(await page.evaluate(() => sessionStorage.getItem('octogear.admin.session'))).toContain('test-only-token');
+    expect(await page.evaluate(() => localStorage.getItem('octogear.admin.session'))).not.toContain('test-only-token');
     await page.unroute('**/api/admin/profile');
     await page.getByRole('button', {name:'Try again', exact:true}).click();
     await expect(page).toHaveURL('/overview');
@@ -218,7 +221,7 @@ test('changing API configuration never sends an old saved token to the new serve
     await page.reload();
     await expect(page).toHaveURL('/login');
     expect(requests).toEqual([]);
-    expect(await page.evaluate(() => sessionStorage.getItem('octogear.admin.session'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('octogear.admin.session'))).toBeNull();
 });
 
 test('storage denial still permits an in-memory login', async ({page}) => {
@@ -235,11 +238,74 @@ test('storage denial still permits an in-memory login', async ({page}) => {
 
 test('malformed saved session is discarded without an API request', async ({page}) => {
     await page.goto('/login');
-    await page.evaluate(() => sessionStorage.setItem('octogear.admin.session', '{broken'));
+    await page.evaluate(() => localStorage.setItem('octogear.admin.session', '{broken'));
     let requests = 0;
     await page.route('**/api/**', route => { requests++; return route.abort(); });
     await page.reload();
     await expect(page.getByRole('button', {name:'Sign in', exact:true})).toBeVisible();
     expect(requests).toBe(0);
-    expect(await page.evaluate(() => sessionStorage.getItem('octogear.admin.session'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('octogear.admin.session'))).toBeNull();
+});
+
+test('expired access refreshes once and retries a rejected read with the new bearer', async ({page}) => {
+    await mockApi(page);
+    let refreshes = 0, reads = 0;
+    await page.route('**/api/auth/admin/refresh', route => {
+        refreshes++;
+        expect(route.request().headers()['x-auth-client']).toBe('web');
+        expect(route.request().headers()['authorization']).toBeUndefined();
+        expect(route.request().postDataJSON().request_id).toMatch(/^[\da-f-]{36}$/);
+        return route.fulfill({json:envelope(sessionData('renewed-token'))});
+    });
+    await page.route('**/api/admin/dashboard', route => {
+        reads++;
+        return route.request().headers()['authorization'] === 'Bearer renewed-token'
+            ? route.fulfill({json:envelope(overview)}) : route.fulfill({status:401,json:{success:false}});
+    });
+    await login(page);
+    await expect(page.locator('table')).toBeVisible();
+    expect(refreshes).toBe(1); expect(reads).toBe(2);
+    const stored=await page.evaluate(()=>JSON.stringify({...localStorage,...sessionStorage}));
+    expect(stored).not.toContain('renewed-token'); expect(stored).not.toContain('test-only-token');
+});
+
+test('failed refresh preserves login and reuses its recovery request ID on explicit retry', async ({page}) => {
+    await mockApi(page); await login(page); await expect(page).toHaveURL('/overview');
+    const ids:string[]=[]; let unavailable=true;
+    await page.route('**/api/auth/admin/refresh', route => {
+        ids.push(route.request().postDataJSON().request_id);
+        return unavailable ? route.fulfill({status:503,json:{success:false}}) : route.fulfill({json:envelope(sessionData('test-only-token'))});
+    });
+    await page.reload();
+    await expect(page.getByRole('heading',{name:'Unable to verify your session'})).toBeVisible();
+    expect(await page.evaluate(()=>localStorage.getItem('octogear.admin.session'))).not.toBeNull();
+    unavailable=false; await page.getByRole('button',{name:'Try again',exact:true}).click();
+    await expect(page).toHaveURL('/overview'); await expect(page.locator('table')).toBeVisible();
+    expect(ids).toHaveLength(2); expect(ids[0]).toBe(ids[1]);
+});
+
+test('revoked refresh ends the login without repeating protected requests', async ({page}) => {
+    await mockApi(page); await login(page); await expect(page).toHaveURL('/overview');
+    let refreshes=0;
+    await page.route('**/api/auth/admin/refresh', route => {refreshes++;return route.fulfill({status:401,json:{success:false}});});
+    await page.reload(); await expect(page).toHaveURL('/login');
+    expect(refreshes).toBe(1); expect(await page.evaluate(()=>localStorage.getItem('octogear.admin.session'))).toBeNull();
+});
+
+test('refresh cookie is HttpOnly and browser logout works without a bearer token', async ({page,context}) => {
+    await mockApi(page);
+    await page.route('**/api/auth/admin/login', route => route.fulfill({
+        headers:{'set-cookie':'octogear_admin_refresh=test-cookie-secret; Path=/api/auth/admin; HttpOnly; SameSite=Lax; Max-Age=1209600'},
+        json:envelope(sessionData('test-only-token')),
+    }));
+    await login(page); await expect(page).toHaveURL('/overview');
+    const cookie=(await context.cookies('http://127.0.0.1:8000/api/auth/admin/refresh')).find(c=>c.name==='octogear_admin_refresh');
+    expect(cookie?.httpOnly).toBe(true);
+    expect(await page.evaluate(()=>document.cookie)).not.toContain('test-cookie-secret');
+    await page.route('**/api/auth/admin/logout', route => {
+        expect(route.request().headers()['authorization']).toBeUndefined();
+        expect(route.request().headers()['cookie']).toContain('octogear_admin_refresh=test-cookie-secret');
+        return route.fulfill({json:envelope(null)});
+    });
+    await page.getByRole('button',{name:'Sign out',exact:true}).click(); await expect(page).toHaveURL('/login');
 });

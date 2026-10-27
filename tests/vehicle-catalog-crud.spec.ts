@@ -1,3 +1,4 @@
+import { sessionData } from './fixtures';
 import { allPermissions } from './fixtures';
 import { test, expect, Page } from './fixtures';
 
@@ -7,10 +8,12 @@ async function setup(page: Page, start = '/car-companies') {
         models: [{ id: 2, name_en: 'Camry', name_ar: 'كامري', car_company_id: 1, version: 'a'.repeat(64) }] };
     await page.addInitScript(() => {
         localStorage.setItem('octogear.locale', 'en');
-        sessionStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', token: 'crud-test' }));
+        localStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', sessionId: '11111111-1111-4111-8111-111111111111' }));
     });
     await page.route('**/api/**', async route => {
         const request = route.request(), path = new URL(request.url()).pathname, method = request.method(), ar = request.headers()['accept-language'] === 'ar';
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('crud-test') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } });
         if (method === 'OPTIONS') return route.fulfill({ status: 204 });
         if (path.endsWith('/profile/language')) return route.fulfill({ json: { success: true, data: request.postDataJSON() } });
         if (path.endsWith('/profile')) return route.fulfill({ json: { success: true, data: { employee_id: 1, permissions: allPermissions, name: 'Admin', status: 'active' } } });

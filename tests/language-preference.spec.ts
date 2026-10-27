@@ -1,14 +1,17 @@
+import { sessionData } from './fixtures';
 import { allPermissions } from './fixtures';
 import { test, expect, Page } from './fixtures';
 
 async function setup(page: Page, preferred: 'ar' | 'en' | null = 'ar', restore = true) {
     const state = { preferred, writes: 0, reads: 0, status: 200, delay: 0, dashboardLocales: [] as string[] };
-    if (restore) await page.addInitScript(() => { localStorage.setItem('octogear.locale', 'en'); sessionStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', token: 'language-test' })); });
+    if (restore) await page.addInitScript(() => { localStorage.setItem('octogear.locale', 'en'); localStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', sessionId: '11111111-1111-4111-8111-111111111111' })); });
     const envelope = (data: unknown) => ({ success: true, data });
     await page.route('**/api/**', async route => {
         const req = route.request(), path = new URL(req.url()).pathname;
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('language-test') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } });
         if (req.method() === 'OPTIONS') return route.fulfill({ status: 204 });
-        if (path.endsWith('/auth/admin/login')) { state.preferred ??= req.postDataJSON().preferred_language; return route.fulfill({ json: envelope({ token: 'language-test' }) }); }
+        if (path.endsWith('/auth/admin/login')) { state.preferred ??= req.postDataJSON().preferred_language; return route.fulfill({ json: envelope(sessionData('language-test')) }); }
         expect(req.headers()['authorization']).toBe('Bearer language-test');
         if (path.endsWith('/admin/profile')) { state.reads++; return route.fulfill({ json: envelope({ employee_id: 1, permissions: allPermissions, name: 'Test Admin', email: 'admin@example.test', assigned_role: 'admin', status: 'active', preferred_language: state.preferred }) }); }
         if (path.endsWith('/admin/profile/language')) {
@@ -66,5 +69,5 @@ test('expired session during preference save cannot apply the stale language', a
     const state = await setup(page, 'en'); state.status = 401;
     await page.goto('/overview'); await page.getByRole('button', { name: 'العربية', exact: true }).click();
     await expect(page).toHaveURL('/login'); await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    expect(await page.evaluate(() => sessionStorage.getItem('octogear.admin.session'))).toBeNull();
+    expect(await page.evaluate(() => localStorage.getItem('octogear.admin.session'))).toBeNull();
 });

@@ -12,12 +12,12 @@ export class SupportRealtimeConfig {
     constructor() {
         effect(() => {
             this.session.profile();
-            const token = this.session.token(), base = this.settings.apiBaseUrl();
+            const token = this.session.sessionKey(), base = this.settings.apiBaseUrl();
             if (this.cached && (this.cached.token !== token || this.cached.base !== base)) this.clear();
         });
     }
     get(): Promise<{ url: string; channel: string } | null> {
-        const token = this.session.token(), base = this.settings.apiBaseUrl();
+        const token = this.session.sessionKey(), base = this.settings.apiBaseUrl();
         if (!token) { this.clear(); return Promise.resolve(null); }
         if (!this.cached || this.cached.token !== token || this.cached.base !== base) {
             this.cached = { token, base, request: firstValueFrom(this.api.configuration()) };

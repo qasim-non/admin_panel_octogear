@@ -1,3 +1,4 @@
+import { sessionData } from './fixtures';
 import { allPermissions } from './fixtures';
 import { test, expect, Page } from './fixtures';
 
@@ -13,10 +14,12 @@ async function setup(page: Page) {
         offers: i === 0 ? [{ id: 801, price: 14550, notes: 'Available with warranty.', status: 'pending', rejection_reason: null, store: { id: 501, name: 'Al-Harbi Auto Parts' }, images: [], created_at: '2026-10-21T11:00:00Z' }] : [],
         payment: i === 1 ? { id: 90, amount: 24690, payment_method: 'credit_card', payment_status: 'paid' } : null
     })) };
-    await page.addInitScript(() => sessionStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', token: 'orders-test' })));
+    await page.addInitScript(() => localStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', sessionId: '11111111-1111-4111-8111-111111111111' })));
     const envelope = (data: unknown) => ({ success: true, data });
     await page.route('**/api/**', async route => {
         const req = route.request(), url = new URL(req.url()), path = url.pathname;
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('orders-test') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } });
         if (req.method() === 'OPTIONS') return route.fulfill({ status: 204 });
         expect(req.headers()['authorization']).toBe('Bearer orders-test');
         if (path.endsWith('/admin/profile')) return route.fulfill({ json: envelope({ employee_id: 1, permissions: allPermissions, name: 'Test Admin', status: 'active' }) });

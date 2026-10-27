@@ -1,3 +1,4 @@
+import { sessionData } from './fixtures';
 import { allPermissions, expect, Page, test } from './fixtures';
 
 const timestamp = '2026-10-22T10:00:00Z';
@@ -8,18 +9,20 @@ async function setup(page: Page, permissions = allPermissions, signedIn = true) 
     const state = { rows: Array.from({length:26}, (_,i)=>account(i+2)), calls: [] as {path:string;method:string;body:any}[], failWrite: 0, loginSetup: false, setupFail: false, profileMissingPermissions: false };
     await page.addInitScript(({signedIn}) => {
         localStorage.setItem('octogear.locale', 'en');
-        if (signedIn) sessionStorage.setItem('octogear.admin.session', JSON.stringify({apiBaseUrl:'http://127.0.0.1:8000/api',token:'admin-account-test'}));
+        if (signedIn) localStorage.setItem('octogear.admin.session', JSON.stringify({apiBaseUrl:'http://127.0.0.1:8000/api',sessionId: '11111111-1111-4111-8111-111111111111'}));
     }, {signedIn});
     await page.route('**/api/**', async route => {
-        const request = route.request(); const url = new URL(request.url()); const path = url.pathname; const method = request.method();
+        const request = route.request(); const url = new URL(request.url()); const path = url.pathname;
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('admin-account-test') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } }); const method = request.method();
         if (method === 'OPTIONS') return route.fulfill({status:204});
         const body = request.postData() ? request.postDataJSON() : null;
         state.calls.push({path,method,body});
         const ok = (data: unknown, meta?: unknown, status=200) => route.fulfill({status,json:{success:true,data,...(meta ? {meta} : {})}});
-        if (path.endsWith('/auth/admin/login')) return ok(state.loginSetup ? {requires_password_change:true,challenge:'a'.repeat(64),expires_in:600} : {token:'admin-account-test'});
+        if (path.endsWith('/auth/admin/login')) return ok(state.loginSetup ? {requires_password_change:true,challenge:'a'.repeat(64),expires_in:600} : sessionData('admin-account-test'));
         if (path.endsWith('/auth/admin/password-setup')) {
             expect(request.headers()['authorization']).toBeUndefined();
-            return state.setupFail ? route.fulfill({status:422,json:{success:false,message:'Password setup has expired. Sign in again.'}}) : ok({token:'admin-account-test'});
+            return state.setupFail ? route.fulfill({status:422,json:{success:false,message:'Password setup has expired. Sign in again.'}}) : ok(sessionData('admin-account-test'));
         }
         expect(request.headers()['authorization']).toBe('Bearer admin-account-test');
         if (path.endsWith('/admin/profile/language')) return ok(body);
@@ -91,7 +94,7 @@ test('temporary password starts setup without profile requests, storage or a bea
     const state=await setup(page,['catalog.view','catalog.manage'],false); state.loginSetup=true;
     await page.goto('/login'); await page.getByLabel('Email address',{exact:true}).fill('new@example.test'); await page.getByLabel('Password',{exact:true}).fill('Temporary-123456!'); await page.getByRole('button',{name:'Sign in',exact:true}).click();
     await expect(page.getByRole('heading',{name:'Choose your password'})).toBeVisible(); expect(state.calls.filter(c=>c.path.endsWith('/profile'))).toHaveLength(0);
-    expect(await page.evaluate(()=>sessionStorage.getItem('octogear.admin.session'))).toBeNull(); await expect(page.locator('#password')).toHaveCount(0);
+    expect(await page.evaluate(()=>localStorage.getItem('octogear.admin.session'))).toBeNull(); await expect(page.locator('#password')).toHaveCount(0);
     await page.screenshot({animations:'disabled',path:testInfo.outputPath('password-setup.png'),fullPage:true});
     await page.getByLabel('New password',{exact:true}).fill('My-new-password-2026!'); await page.getByLabel('Confirm new password',{exact:true}).fill('Different-password!');
     await page.getByRole('button',{name:'Set password and continue'}).click(); await expect(page.getByText('The passwords do not match.')).toBeVisible();
@@ -127,7 +130,7 @@ test('settings changes password and clears the old session', async ({page},testI
     await page.getByLabel('Your current password',{exact:true}).fill('old-password'); await page.getByLabel('New password',{exact:true}).fill('New-private-password!'); await page.getByLabel('Confirm new password',{exact:true}).fill('New-private-password!');
     await page.getByRole('button',{name:'Change password',exact:true}).click(); await expect(page).toHaveURL('/login?passwordChanged=1');
     await expect(page.getByText('Your password was changed and all sessions were signed out. Sign in with your new password.')).toBeVisible();
-    expect(state.calls.filter(c=>c.path.endsWith('/profile/password'))).toHaveLength(1); expect(await page.evaluate(()=>sessionStorage.getItem('octogear.admin.session'))).toBeNull();
+    expect(state.calls.filter(c=>c.path.endsWith('/profile/password'))).toHaveLength(1); expect(await page.evaluate(()=>localStorage.getItem('octogear.admin.session'))).toBeNull();
 });
 
 test('desktop and Arabic mobile staff forms stay within the viewport', async ({page},testInfo) => {

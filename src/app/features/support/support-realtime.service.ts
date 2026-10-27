@@ -18,7 +18,7 @@ export class SupportRealtime implements OnDestroy {
     private readonly visibility = () => { if (document.visibilityState === 'visible' && navigator.onLine) this.connect(); else this.stop(); };
     constructor() {
         effect(() => {
-            this.session.profile(); const token = this.session.token();
+            this.session.profile(); const token = this.session.sessionKey();
             if (token === this.token) return;
             this.stop(); this.token = token; this.attempts = 0;
             if (token) this.connect();
@@ -30,7 +30,7 @@ export class SupportRealtime implements OnDestroy {
         if (this.status() === 'connecting') return;
         this.configuration.clear(); this.stop(); this.attempts = 0; this.connect();
     }
-    private current(g: number): boolean { return !this.disposed && g === this.generation && !!this.token && this.token === this.session.token(); }
+    private current(g: number): boolean { return !this.disposed && g === this.generation && !!this.token && this.token === this.session.sessionKey(); }
     private connect(): void {
         if (this.disposed || !this.token || this.socket || this.status() === 'connecting' || document.visibilityState !== 'visible' || !navigator.onLine) return;
         clearTimeout(this.retryTimer); const g = ++this.generation; this.status.set('connecting');

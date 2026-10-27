@@ -1,5 +1,10 @@
 # Angular application guide
 
+Session update (2026-10-23): read AUTH_SESSIONS_STEP.md. Access now stays in memory;
+HttpOnly cookie refresh lasts up to 14 days, with 10-minute access. Web storage
+contains a non-secret session marker only. The newer guide supersedes the original
+sessionStorage and immediate-401-signout descriptions below.
+
 ## Current admin security contract (2026-10-22)
 
 Read `ADMIN_ACCOUNTS_STEP.md` before authentication, role, staff or settings work.

@@ -1,5 +1,12 @@
 # OctoGear Admin project documentation
 
+## Automatic session refresh — 2026-10-23
+
+Implementing the owner's 10-minute access / fixed 14-day login policy across API,
+web and Flutter. Read docs/AUTH_SESSIONS_STEP.md for cookie security, retry limits,
+stable chat sessions and deployment prerequisites. This supersedes the older tab
+bearer storage contract. Final verification results follow after implementation.
+
 ## Latest slice — Admin accounts, permissions and settings (2026-10-22)
 
 The owner postponed email invitations and requested manually shared temporary

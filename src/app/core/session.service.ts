@@ -5,6 +5,7 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { ApiClient } from './api-client';
 import { AppSettings } from './app-settings';
 import { Language, LocaleService } from './locale.service';
+import { SessionCredentials, SessionCredentialsService } from './session-credentials.service';
 
 export interface AdminProfile { employee_id: number; name: string; email: string; assigned_role: string; status: string; preferred_language?: Language | null; permissions: string[]; password_changed_at?: string | null; }
 
@@ -14,9 +15,8 @@ export class SessionService {
     private readonly router = inject(Router);
     private readonly settings = inject(AppSettings);
     private readonly locale = inject(LocaleService);
-    private readonly storageKey = 'octogear.admin.session';
+    private readonly credentials = inject(SessionCredentialsService);
     private restoring = false;
-    private bearer: string | null = null;
     private generation = 0;
     private setupChallenge: string | null = null;
     readonly needsPasswordSetup = signal(false);
@@ -26,7 +26,27 @@ export class SessionService {
     readonly restoreFailed = signal(false);
     readonly languageSaving = signal(false);
     readonly languageSaveFailed = signal(false);
-    token(): string | null { return this.bearer; }
+    token(): string | null { return this.credentials.token(); }
+    sessionKey(): string | null { return this.credentials.key(); }
+    constructor() {
+        window.addEventListener('storage', event => {
+            if (event.key !== SessionCredentialsService.markerKey || !this.sessionKey()) return;
+            const current = JSON.stringify({ apiBaseUrl: this.settings.apiBaseUrl(), sessionId: this.sessionKey() });
+            if (event.newValue === current) return;
+            this.clear(true, false);
+            void this.router.navigateByUrl('/login');
+        });
+    }
+    async validToken(): Promise<string | null> {
+        const key = this.sessionKey();
+        try { return await this.credentials.validToken(); }
+        catch (error) { this.handleRefreshFailure(error, key); throw error; }
+    }
+    async refreshToken(token?: string): Promise<string> {
+        const key = this.sessionKey();
+        try { return await this.credentials.refresh(token); }
+        catch (error) { this.handleRefreshFailure(error, key); throw error; }
+    }
     can(permission: string): boolean { return this.profile()?.permissions?.includes(permission) ?? false; }
     home(): string {
         const pages = [['dashboard.view', '/overview'], ['users.view', '/customers'], ['support.access', '/chats'], ['admins.view', '/sub-admins'], ['catalog.view', '/car-companies']];
@@ -39,12 +59,12 @@ export class SessionService {
         this.busy.set(true);
         const generation = ++this.generation;
         try {
-            const response = await firstValueFrom(this.api.post<{ token: string }>('auth/admin/password-setup', { challenge: this.setupChallenge, password, password_confirmation }));
+            const response = await this.credentials.exclusive(() => firstValueFrom(this.api.post<SessionCredentials>('auth/admin/password-setup', { challenge: this.setupChallenge, password, password_confirmation })));
             if (generation !== this.generation) return false;
             if (!response.success || !response.data?.token) throw new Error('Invalid setup response');
-            return await this.startSession(response.data.token, generation);
+            return await this.startSession(response.data, generation);
         } catch (error) {
-            if (this.bearer && generation === this.generation) this.clear(false);
+            if (this.token() && generation === this.generation) this.clear(false);
             throw error;
         } finally { this.busy.set(false); }
     }
@@ -62,25 +82,17 @@ export class SessionService {
 
     async restore(): Promise<void> {
         if (this.settings.error()) return;
-        try {
-            const saved = JSON.parse(sessionStorage.getItem(this.storageKey) ?? 'null');
-            if (!saved) return;
-            if (saved.apiBaseUrl !== this.settings.apiBaseUrl() || typeof saved.token !== 'string' || !saved.token) {
-                this.forgetSavedSession();
-                return;
-            }
-            this.bearer = saved.token;
-        } catch { this.forgetSavedSession(); return; }
+        if (!this.credentials.saved()) return;
         this.restoring = true;
         const generation = this.generation;
         try {
+            await this.refreshToken();
             const identity = await this.readIdentity();
-            if (generation === this.generation) this.acceptIdentity(identity);
+            if (generation === this.generation) { this.acceptIdentity(identity); this.restoreFailed.set(false); }
         } catch (error) {
             if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) this.clear(true);
             else {
                 // Connection failures do not revoke a saved session or expose the protected UI.
-                this.bearer = null;
                 this.restoreFailed.set(true);
             }
         } finally { this.restoring = false; }
@@ -91,15 +103,15 @@ export class SessionService {
         this.busy.set(true);
         const generation = ++this.generation;
         try {
-            const result = await firstValueFrom(this.api.post<{ token?: string; requires_password_change?: boolean; challenge?: string }>('auth/admin/login', { email, password, preferred_language: this.locale.language() }).pipe(timeout(20000)));
+            const result = await this.credentials.exclusive(() => firstValueFrom(this.api.post<SessionCredentials & { requires_password_change?: boolean; challenge?: string }>('auth/admin/login', { email, password, preferred_language: this.locale.language() }).pipe(timeout(20000))));
             if (generation !== this.generation) return false;
             if (result.success && result.data?.requires_password_change && /^[a-f0-9]{64}$/.test(result.data.challenge ?? '')) {
-                this.bearer = null; this.forgetSavedSession(); this.profile.set(null);
+                this.credentials.clear(); this.profile.set(null);
                 this.setupChallenge = result.data.challenge!; this.needsPasswordSetup.set(true);
                 return false;
             }
             if (!result.success || !result.data?.token) throw new Error('Invalid login response');
-            return await this.startSession(result.data.token, generation);
+            return await this.startSession(result.data, generation);
         } catch (error) {
             // A successful login followed by a failed identity check must not leave an authenticated UI.
             if (generation === this.generation) this.clear(false);
@@ -111,14 +123,14 @@ export class SessionService {
         if (this.busy() || this.languageSaving()) return;
         this.busy.set(true);
         try {
-            await firstValueFrom(this.api.post<null>('auth/logout', {}).pipe(timeout(20000)));
+            await this.credentials.exclusive(() => firstValueFrom(this.api.post<null>('auth/admin/logout', {}).pipe(timeout(20000))));
             this.clear(false);
             await this.router.navigateByUrl('/login');
         } finally { this.busy.set(false); }
     }
 
     expire(expectedToken: string): void {
-        if (this.bearer !== expectedToken) return;
+        if (this.token() !== expectedToken) return;
         this.clear(true);
         if (!this.restoring) void this.router.navigateByUrl('/login');
     }
@@ -129,13 +141,11 @@ export class SessionService {
         return identity.data;
     }
 
-    private async startSession(token: string, generation: number): Promise<boolean> {
-        this.bearer = token;
+    private async startSession(data: SessionCredentials, generation: number): Promise<boolean> {
+        this.credentials.accept(data);
         const identity = await this.readIdentity();
         if (generation !== this.generation) return false;
         this.acceptIdentity(identity); this.cancelSetup();
-        try { sessionStorage.setItem(this.storageKey, JSON.stringify({ apiBaseUrl: this.settings.apiBaseUrl(), token })); }
-        catch { /* Login remains available in memory if storage is disabled. */ }
         this.ended.set(false);
         return true;
     }
@@ -161,14 +171,15 @@ export class SessionService {
         if (identity.preferred_language === 'ar' || identity.preferred_language === 'en') this.locale.set(identity.preferred_language);
     }
 
-    private forgetSavedSession(): void {
-        try { sessionStorage.removeItem(this.storageKey); } catch { /* Storage may be disabled. */ }
+    private handleRefreshFailure(error: unknown, expectedSession: string | null): void {
+        if (this.sessionKey() !== expectedSession || !(error instanceof HttpErrorResponse) || error.status !== 401) return;
+        this.clear(true);
+        if (!this.restoring) void this.router.navigateByUrl('/login');
     }
 
-    private clear(ended: boolean): void {
+    private clear(ended: boolean, forget = true): void {
         ++this.generation;
-        this.bearer = null;
-        this.forgetSavedSession();
+        this.credentials.clear(forget);
         this.profile.set(null);
         this.cancelSetup();
         this.languageSaving.set(false); this.languageSaveFailed.set(false);

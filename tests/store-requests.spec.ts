@@ -1,3 +1,4 @@
+import { sessionData } from './fixtures';
 import { allPermissions } from './fixtures';
 import { test, expect, Page } from './fixtures';
 
@@ -20,11 +21,13 @@ async function setup(page: Page) {
         lists: [] as URL[], details: 0, writes: 0, cities: 0, images: 0,
         listStatus: 200, detailStatus: 200, writeStatus: 200, imageStatus: 200
     };
-    await page.addInitScript(() => sessionStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', token: 'review-test-token' })));
+    await page.addInitScript(() => localStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', sessionId: '11111111-1111-4111-8111-111111111111' })));
     await page.route('**/api/**', async route => {
         const req = route.request();
         if (req.method() === 'OPTIONS') return route.fulfill({ status: 204 });
         const url = new URL(req.url()), path = url.pathname;
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('review-test-token') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } });
         expect(req.headers()['authorization']).toBe('Bearer review-test-token');
         if (path.endsWith('/admin/profile/language')) return route.fulfill({ json: envelope({ preferred_language: route.request().postDataJSON().preferred_language }) });
         if (path.endsWith('/admin/profile')) return route.fulfill({ json: envelope({ employee_id: 1, permissions: allPermissions, name: 'Test Administrator', email: 'admin@example.test', assigned_role: 'admin', status: 'active' }) });

@@ -1,3 +1,4 @@
+import { sessionData } from './fixtures';
 import { allPermissions } from './fixtures';
 import { test, expect, Page } from './fixtures';
 
@@ -20,10 +21,12 @@ async function setup(page: Page, start = '/car-companies') {
     const state = { calls: [] as URL[], options: 0, status: 200, optionsStatus: 200, optionsDelay: 0, malformed: false, delay: '', companies, models };
     await page.addInitScript(() => {
         localStorage.setItem('octogear.locale', 'en');
-        sessionStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', token: 'catalog-test' }));
+        localStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', sessionId: '11111111-1111-4111-8111-111111111111' }));
     });
     await page.route('**/api/**', async route => {
         const request = route.request(), url = new URL(request.url()), path = url.pathname;
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('catalog-test') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } });
         if (request.method() === 'OPTIONS') return route.fulfill({ status: 204 });
         expect(request.headers()['authorization']).toBe('Bearer catalog-test');
         if (path.endsWith('/admin/profile/language')) return route.fulfill({ json: { success: true, data: request.postDataJSON() } });

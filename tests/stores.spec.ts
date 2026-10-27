@@ -1,3 +1,4 @@
+import { sessionData } from './fixtures';
 import { allPermissions } from './fixtures';
 import { test, expect, Page } from './fixtures';
 
@@ -18,11 +19,13 @@ async function setup(page: Page) {
         lists: [] as URL[], details: 0, writes: 0, cities: 0, images: 0,
         listStatus: 200, detailStatus: 200, writeStatus: 200, imageStatus: 200, delayName: '', wrongOwner: false
     };
-    await page.addInitScript(() => sessionStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', token: 'stores-test-token' })));
+    await page.addInitScript(() => localStorage.setItem('octogear.admin.session', JSON.stringify({ apiBaseUrl: 'http://127.0.0.1:8000/api', sessionId: '11111111-1111-4111-8111-111111111111' })));
     await page.route('**/api/**', async route => {
         const req = route.request();
         if (req.method() === 'OPTIONS') return route.fulfill({ status: 204 });
         const url = new URL(req.url()), path = url.pathname;
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('stores-test-token') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } });
         expect(req.headers()['authorization']).toBe('Bearer stores-test-token');
         const ar = req.headers()['accept-language'] === 'ar';
         const localized = (row: typeof state.rows[number]) => ({ ...row, city: { ...row.city, name: ar ? row.city.id === 1 ? 'الرياض' : 'جدة' : row.city.name }, companies: row.companies.map(c => ({ ...c, name: ar ? c.id === 1 ? 'تويوتا' : 'نيسان' : c.name })) });

@@ -1,3 +1,4 @@
+import { sessionData } from './fixtures';
 import { allPermissions } from './fixtures';
 import { test, expect, Page, WebSocketRoute } from './fixtures';
 
@@ -14,7 +15,7 @@ async function setup(page: Page, live = false, options: {configStatus?: number; 
         failList: 0, delayList: 0, malformed: false, failRead: false, uncertainSend: false, rejectSend: 0, statusConflict: false, delayTimeline: 0, failTimeline: 0,
         socketAuth: [] as any[], sockets: [] as WebSocketRoute[], receipts: new Map<string, ReturnType<typeof msg>>() };
     await page.route('**/app-config.json', route => route.fulfill({json:{apiBaseUrl:'http://127.0.0.1:8000/api'}}));
-    await page.addInitScript(() => { localStorage.setItem('octogear.locale', 'en'); sessionStorage.setItem('octogear.admin.session', JSON.stringify({apiBaseUrl:'http://127.0.0.1:8000/api',token:'support-test'})); });
+    await page.addInitScript(() => { localStorage.setItem('octogear.locale', 'en'); localStorage.setItem('octogear.admin.session', JSON.stringify({apiBaseUrl:'http://127.0.0.1:8000/api',sessionId: '11111111-1111-4111-8111-111111111111'})); });
     await page.routeWebSocket('ws://127.0.0.1:8080/app/**', socket => {
         state.sockets.push(socket);
         socket.send(JSON.stringify({event:'pusher:connection_established', data: JSON.stringify({socket_id:'123.456',activity_timeout:120})}));
@@ -26,6 +27,8 @@ async function setup(page: Page, live = false, options: {configStatus?: number; 
     });
     await page.route('**/api/**', async route => {
         const req = route.request(), url = new URL(req.url()), path = url.pathname;
+        if (path.endsWith('/auth/admin/refresh')) return route.fulfill({ json: { success: true, data: sessionData('support-test') } });
+        if (path.endsWith('/auth/admin/logout')) return route.fulfill({ json: { success: true, data: null } });
         if (req.method() === 'OPTIONS') return route.fulfill({status:204});
         expect(req.headers()['authorization']).toBe('Bearer support-test');
         const body = req.postData() ? req.postDataJSON() : null;
@@ -89,6 +92,20 @@ async function select(page: Page, label: string, option: string) { await page.ge
 function broadcast(state: Awaited<ReturnType<typeof setup>>, kind = 'message', conversation = state.rows[0], message: unknown = conversation.last_message) {
     state.sockets.at(-1)!.send(JSON.stringify({event:'support.updated',channel:'private-support.admin.sessions.10',data:JSON.stringify({kind,conversation,message})}));
 }
+
+test('access renewal preserves an unsent support draft and realtime configuration', async ({page}) => {
+    await page.clock.install();
+    const state=await setup(page,true); await open(page);
+    await page.getByLabel('Reply to this account').fill('Keep this draft during refresh');
+    const before=state.calls.filter(c=>c.url.pathname.endsWith('/support/realtime')).length;
+    let refreshes=0;
+    await page.route('**/api/auth/admin/refresh',route=>{refreshes++;return route.fulfill({json:{success:true,data:sessionData('support-test')}});});
+    await page.clock.fastForward(601000);
+    await page.getByRole('link',{name:'Back to chats'}).click(); await open(page);
+    await expect(page.getByLabel('Reply to this account')).toHaveValue('Keep this draft during refresh');
+    expect(refreshes).toBe(1);
+    expect(state.calls.filter(c=>c.url.pathname.endsWith('/support/realtime'))).toHaveLength(before);
+});
 
 test('support defaults to open, filters and paginates on the server, and retains the queue on return', async ({page}) => {
     const s = await setup(page);
