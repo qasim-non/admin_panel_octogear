@@ -1,17 +1,115 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { map } from 'rxjs';
-import { ApiClient } from '../../core/api-client';
+import { AppSettings } from '../../core/app-settings';
+import { LocaleService } from '../../core/locale.service';
+import { SessionService } from '../../core/session.service';
+
+interface StreamEvent {
+    event: string;
+    data: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class PersonalAssistantApi {
-    private readonly api = inject(ApiClient);
+    private readonly settings = inject(AppSettings);
+    private readonly locale = inject(LocaleService);
+    private readonly session = inject(SessionService);
 
-    send(message: string) {
-        return this.api.post<{ reply: string }>('admin/ai/chat', { message }).pipe(map(response => {
-            if (!response.success || typeof response.data?.reply !== 'string' || !response.data.reply.trim()) {
-                throw new Error('Invalid personal assistant response');
+    async send(message: string, onChunk: (chunk: string) => void, signal?: AbortSignal): Promise<void> {
+        const baseUrl = this.settings.apiBaseUrl();
+        const token = this.session.token();
+
+        if (!baseUrl || !token) {
+            throw new Error('An authenticated session is required');
+        }
+
+        const response = await fetch(`${baseUrl}/admin/ai/chat`, {
+            method: 'POST',
+            headers: {
+                Accept: 'text/event-stream',
+                'Content-Type': 'application/json',
+                'Accept-Language': this.locale.language(),
+                Authorization: `Bearer ${token}`
+            },
+            body: JSON.stringify({ message }),
+            cache: 'no-store',
+            signal
+        });
+
+        if (!response.ok) {
+            const body = await response.json().catch(() => null);
+            if (response.status === 401) this.session.expire(token);
+            throw new HttpErrorResponse({
+                status: response.status,
+                statusText: response.statusText,
+                url: response.url,
+                error: body
+            });
+        }
+
+        if (!response.headers.get('content-type')?.includes('text/event-stream') || !response.body) {
+            throw new Error('The assistant endpoint did not return a valid event stream');
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let completed = false;
+
+        const handleFrame = (frame: string): void => {
+            let event = 'message';
+            const data: string[] = [];
+
+            for (const line of frame.split('\n')) {
+                if (line.startsWith('event:')) event = line.slice(6).trim();
+                if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
             }
-            return response.data.reply;
-        }));
+
+            if (!data.length) return;
+            const payload = data.join('\n');
+
+            if (event === 'done' || payload === '[DONE]') {
+                completed = true;
+                return;
+            }
+
+            let parsed: { delta?: unknown; message?: unknown };
+            try {
+                parsed = JSON.parse(payload) as { delta?: unknown; message?: unknown };
+            } catch {
+                throw new Error('The assistant sent an invalid stream event');
+            }
+
+            if (event === 'error') {
+                throw new Error(typeof parsed.message === 'string' ? parsed.message : 'The assistant stream failed');
+            }
+
+            if (typeof parsed.delta === 'string' && parsed.delta.length) onChunk(parsed.delta);
+        };
+
+        try {
+            while (!completed) {
+                const { value, done } = await reader.read();
+                buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, '\n');
+
+                let boundary = buffer.indexOf('\n\n');
+                while (boundary !== -1) {
+                    handleFrame(buffer.slice(0, boundary));
+                    buffer = buffer.slice(boundary + 2);
+                    if (completed) break;
+                    boundary = buffer.indexOf('\n\n');
+                }
+
+                if (done) {
+                    if (buffer.trim()) handleFrame(buffer);
+                    break;
+                }
+            }
+
+            if (!completed) throw new Error('The assistant stream ended unexpectedly');
+        } finally {
+            if (!completed) await reader.cancel().catch(() => undefined);
+            reader.releaseLock();
+        }
     }
 }
