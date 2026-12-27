@@ -2,45 +2,43 @@
 
 ## Scope
 
-The Angular admin adds a Personal assistant / مساعدك الشخصي page at /assistant.
-It is visible to administrators with the existing dashboard.view permission.
-This is a frontend-only integration; it does not change Laravel routes, Gemini
-configuration, API keys, or business data.
+The Angular admin page at `/assistant` streams assistant output from the existing
+Laravel endpoint. It uses the existing `dashboard.view` permission and does not
+call Gemini directly.
 
-## Request contract
-
-The feature uses the existing ApiClient, so the configured API base URL, current
-admin bearer token, and selected locale header are reused.
+## Streaming contract
 
 - Method: POST
-- Path: admin/ai/chat
-- JSON body: { "message": "..." }
-- Expected success data: { "reply": "..." }
+- Path: `admin/ai/chat`
+- Request JSON: `{ "message": "..." }`
+- Response content type: `text/event-stream`
+- Text event: `event: message\ndata: {"delta":"generated text"}\n\n`
+- Completion event: `event: done\ndata: [DONE]\n\n`
+- Error event: `event: error\ndata: {"message":"safe error"}\n\n`
 
-The frontend validates a non-empty message of at most 4,000 characters and displays
-loading, validation, authorization, rate-limit, connection, and general error states.
-The message is sent only to the Laravel API. No Gemini key or provider SDK is shipped
-to the browser.
+The browser reads the response body as a stream and appends each `delta` to the
+current assistant message. It reuses the configured API base URL, current tab
+bearer token, and selected locale. A 401 expires the matching session. No API key
+or provider SDK is exposed to Angular.
+
+## Backend requirements
+
+Laravel must validate and authorize before starting the stream, return the SSE
+headers, emit one JSON `delta` event per generated text chunk, then emit the
+completion event. On failure, log the provider exception server-side and emit a
+safe error event if the stream has started. Disable reverse-proxy buffering and
+compression for this route; flush each event. Configure a bounded provider timeout
+and server/proxy duration appropriate for generation. Do not stream raw provider
+exceptions or credentials.
 
 ## Conversation behavior
 
-The page displays successful user/assistant exchanges in the current page session.
-Each request sends only the current message field. Previous messages are not sent
-to Laravel, so the model receives no conversation history unless the backend endpoint
-adds that capability separately. Clearing the chat clears only the local display.
+The UI currently sends only the current message. The backend must not assume prior
+turns are available; conversation history requires an explicit, separately designed
+request/storage contract.
 
 ## Local verification
 
-From the frontend repository:
-
-    npx --yes npm@11 ci
-    npm run typecheck
-    $env:NG_BUILD_MAX_WORKERS='2'
-    npm run build
-    npm test
-    npm start
-
-The Playwright test mocks the authenticated Laravel response and verifies that the
-request body contains exactly the message and that the existing bearer token is sent.
-A live end-to-end test still requires the Laravel endpoint to be running and accessible
-to the local Angular app.
+Run `npm run typecheck`, `npm run build`, and `npm test`. The browser test mocks
+an authenticated SSE response and checks the request body, bearer token, and
+rendered final text. Live verification requires the matching Laravel SSE endpoint.
