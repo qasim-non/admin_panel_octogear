@@ -33,7 +33,7 @@
                 </article>
             }
         }
-        @if (sending()) {
+        @if (sending() && messages()[messages().length - 1]?.content === '') {
             <div class="assistant-message assistant-response" role="status">
                 <span class="assistant-message-author">{{ locale.t('assistantName') }}</span>
                 <p class="assistant-thinking">{{ locale.t('assistantThinking') }}</p>
