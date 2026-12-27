@@ -4,11 +4,6 @@ import { AppSettings } from '../../core/app-settings';
 import { LocaleService } from '../../core/locale.service';
 import { SessionService } from '../../core/session.service';
 
-interface StreamEvent {
-    event: string;
-    data: string;
-}
-
 @Injectable({ providedIn: 'root' })
 export class PersonalAssistantApi {
     private readonly settings = inject(AppSettings);
@@ -90,15 +85,20 @@ export class PersonalAssistantApi {
         try {
             while (!completed) {
                 const { value, done } = await reader.read();
-                buffer += decoder.decode(value, { stream: !done }).replace(/\r\n/g, '\n');
+                buffer += decoder.decode(value, { stream: !done });
+                const trailingCarriageReturn = !done && buffer.endsWith('\r');
+                let pending = buffer.replace(/\r\n/g, '\n');
+                if (trailingCarriageReturn) pending = pending.slice(0, -1);
 
-                let boundary = buffer.indexOf('\n\n');
+                let boundary = pending.indexOf('\n\n');
                 while (boundary !== -1) {
-                    handleFrame(buffer.slice(0, boundary));
-                    buffer = buffer.slice(boundary + 2);
+                    handleFrame(pending.slice(0, boundary));
+                    pending = pending.slice(boundary + 2);
                     if (completed) break;
-                    boundary = buffer.indexOf('\n\n');
+                    boundary = pending.indexOf('\n\n');
                 }
+
+                buffer = pending + (trailingCarriageReturn ? '\r' : '');
 
                 if (done) {
                     if (buffer.trim()) handleFrame(buffer);
