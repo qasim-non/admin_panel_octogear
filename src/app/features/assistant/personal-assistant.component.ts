@@ -1,7 +1,6 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { firstValueFrom } from 'rxjs';
 import { ButtonModule } from 'primeng/button';
 import { errorMessage } from '../../core/api-client';
 import { LocaleService } from '../../core/locale.service';
@@ -34,14 +33,24 @@ export class PersonalAssistantComponent {
 
         this.sending.set(true);
         this.error.set('');
+        this.messages.update(current => [
+            ...current,
+            { role: 'user', content: prompt },
+            { role: 'assistant', content: '' }
+        ]);
+        this.message.setValue('');
+
         try {
-            const reply = await firstValueFrom(this.api.send(prompt));
-            this.messages.update(current => [
-                ...current,
-                { role: 'user', content: prompt },
-                { role: 'assistant', content: reply }
-            ]);
-            this.message.setValue('');
+            await this.api.send(prompt, chunk => {
+                this.messages.update(current => {
+                    const updated = [...current];
+                    const last = updated[updated.length - 1];
+                    if (last?.role === 'assistant') {
+                        updated[updated.length - 1] = { ...last, content: last.content + chunk };
+                    }
+                    return updated;
+                });
+            });
         } catch (error) {
             if (error instanceof HttpErrorResponse && error.status === 403) {
                 this.error.set(this.locale.t('assistantDenied'));
