@@ -1,0 +1,65 @@
+<header class="page-heading">
+    <div>
+        <p class="eyebrow">{{ locale.t('workspace') }}</p>
+        <h1>{{ locale.t('personalAssistant') }}</h1>
+        <p>{{ locale.t('personalAssistantIntro') }}</p>
+    </div>
+    @if (messages().length) {
+        <p-button severity="secondary" [outlined]="true" icon="pi pi-trash" [label]="locale.t('assistantClear')" [disabled]="sending()" (onClick)="clear()" />
+    }
+</header>
+
+<section class="assistant-shell surface-panel" [attr.aria-label]="locale.t('personalAssistant')">
+    <header class="assistant-header">
+        <span class="assistant-avatar" aria-hidden="true"><i class="pi pi-sparkles"></i></span>
+        <div>
+            <h2>{{ locale.t('assistantName') }}</h2>
+            <p>{{ locale.t('assistantHeaderHint') }}</p>
+        </div>
+    </header>
+
+    <div class="assistant-history" aria-live="polite" aria-relevant="additions">
+        @if (!messages().length) {
+            <div class="assistant-welcome">
+                <span class="assistant-welcome-icon" aria-hidden="true"><i class="pi pi-sparkles"></i></span>
+                <h3>{{ locale.t('assistantWelcome') }}</h3>
+                <p>{{ locale.t('assistantWelcomeBody') }}</p>
+            </div>
+        } @else {
+            @for (item of messages(); track $index) {
+                <article class="assistant-message" [class.assistant-user-message]="item.role === 'user'" [class.assistant-response]="item.role === 'assistant'">
+                    <span class="assistant-message-author">{{ locale.t(item.role === 'user' ? 'assistantYou' : 'assistantName') }}</span>
+                    <p dir="auto">{{ item.content }}</p>
+                </article>
+            }
+        }
+        @if (sending()) {
+            <div class="assistant-message assistant-response" role="status">
+                <span class="assistant-message-author">{{ locale.t('assistantName') }}</span>
+                <p class="assistant-thinking">{{ locale.t('assistantThinking') }}</p>
+            </div>
+        }
+    </div>
+
+    @if (error()) {
+        <p class="assistant-error" role="alert">{{ error() }}</p>
+    }
+
+    <form class="assistant-composer" (ngSubmit)="send()">
+        <label for="assistant-message">{{ locale.t('assistantMessageLabel') }}</label>
+        <textarea
+            id="assistant-message"
+            [formControl]="message"
+            rows="3"
+            maxlength="4000"
+            dir="auto"
+            [placeholder]="locale.t('assistantPlaceholder')"
+            [attr.aria-describedby]="'assistant-input-hint'"
+            (keydown)="onKeydown($event)"
+        ></textarea>
+        <div class="assistant-composer-footer">
+            <small id="assistant-input-hint">{{ locale.t('assistantInputHint') }}</small>
+            <p-button type="submit" icon="pi pi-send" [label]="locale.t('assistantSend')" [loading]="sending()" [disabled]="sending() || !message.value.trim() || message.invalid" />
+        </div>
+    </form>
+</section>
