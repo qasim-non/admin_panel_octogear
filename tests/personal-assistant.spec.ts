@@ -16,7 +16,7 @@ async function login(page: Page) {
             return route.fulfill({
                 status: 200,
                 headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache' },
-                body: 'event: message\\ndata: {"delta":"Here is "}\\n\\nevent: message\\ndata: {"delta":"your summary."}\\n\\nevent: done\\ndata: [DONE]\\n\\n'
+                body: 'event: message\ndata: {"delta":"Here is "}\n\nevent: message\ndata: {"delta":"your summary."}\n\nevent: done\ndata: [DONE]\n\n'
             });
         }
         return route.abort();
