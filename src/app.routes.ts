@@ -12,6 +12,7 @@ export const appRoutes: Routes = [
         { path: 'sub-admins', data: { permission: 'admins.view' }, loadComponent: () => import('./app/features/admins/admin-directory.component').then(m => m.AdminDirectoryComponent) },
         { path: 'settings', loadComponent: () => import('./app/features/admins/account-settings.component').then(m => m.AccountSettingsComponent) },
         { path: 'overview', data: { permission: 'dashboard.view' }, loadComponent: () => import('./app/features/overview/overview.component').then(m => m.OverviewComponent) },
+        { path: 'assistant', data: { permission: 'dashboard.view' }, loadComponent: () => import('./app/features/assistant/personal-assistant.component').then(m => m.PersonalAssistantComponent) },
         { path: 'car-companies', data: { permission: 'catalog.view', catalogKind: 'companies' }, loadComponent: () => import('./app/features/vehicle-catalog/vehicle-catalog.component').then(m => m.VehicleCatalogComponent) },
         { path: 'car-models', data: { permission: 'catalog.view', catalogKind: 'models' }, loadComponent: () => import('./app/features/vehicle-catalog/vehicle-catalog.component').then(m => m.VehicleCatalogComponent) },
         { path: 'orders', data: { permission: 'orders.view' }, loadComponent: () => import('./app/features/orders/order-directory.component').then(m => m.OrderDirectoryComponent) },
