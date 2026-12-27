@@ -363,5 +363,22 @@ export const en = {
     customerOrdersHint: 'Total orders currently counted for this customer.', newestFirst: 'Newest registrations first',
     firstPage: 'First page', previousPage: 'Previous page', nextPage: 'Next page', lastPage: 'Last page', pageNumber: 'Page',
     scrollColumns: 'Scroll sideways to see all columns', loadingDetails: 'Loading customer details', close: 'Close', customerListRegion: 'Customer list; scroll horizontally for more columns'
+    personalAssistant: 'Personal assistant',
+    personalAssistantIntro: 'Ask questions and get help with your OctoGear admin work.',
+    assistantName: 'OctoGear assistant',
+    assistantHeaderHint: 'Your AI assistant for admin tasks.',
+    assistantWelcome: 'How can I help you today?',
+    assistantWelcomeBody: 'Write a question or describe what you need. Your message will be sent to the OctoGear API.',
+    assistantYou: 'You',
+    assistantThinking: 'Preparing a response…',
+    assistantMessageLabel: 'Your message',
+    assistantPlaceholder: 'Type your message…',
+    assistantInputHint: 'Press Enter to send · Shift + Enter for a new line · Up to 4,000 characters.',
+    assistantSend: 'Send',
+    assistantClear: 'Clear chat',
+    assistantDenied: 'You do not have permission to use the personal assistant.',
+    assistantInvalidMessage: 'Please check your message and try again.',
+    assistantRateLimited: 'Too many requests. Please wait and try again.',
+
 };
 export type TextKey = keyof typeof en;
