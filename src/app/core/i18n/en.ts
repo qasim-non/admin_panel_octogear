@@ -362,7 +362,7 @@ export const en = {
     refreshCustomer: 'Refresh customer', notProvided: 'Not provided', customerOrders: 'Orders placed',
     customerOrdersHint: 'Total orders currently counted for this customer.', newestFirst: 'Newest registrations first',
     firstPage: 'First page', previousPage: 'Previous page', nextPage: 'Next page', lastPage: 'Last page', pageNumber: 'Page',
-    scrollColumns: 'Scroll sideways to see all columns', loadingDetails: 'Loading customer details', close: 'Close', customerListRegion: 'Customer list; scroll horizontally for more columns'
+    scrollColumns: 'Scroll sideways to see all columns', loadingDetails: 'Loading customer details', close: 'Close', customerListRegion: 'Customer list; scroll horizontally for more columns',
     personalAssistant: 'Personal assistant',
     personalAssistantIntro: 'Ask questions and get help with your OctoGear admin work.',
     assistantName: 'OctoGear assistant',
