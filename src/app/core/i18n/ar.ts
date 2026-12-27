@@ -365,5 +365,22 @@ export const ar: Record<TextKey, string> = {
     customerOrdersHint: 'إجمالي الطلبات المحتسبة حالياً لهذا العميل.', newestFirst: 'الأحدث انضماماً أولاً',
     firstPage: 'الصفحة الأولى', previousPage: 'الصفحة السابقة', nextPage: 'الصفحة التالية', lastPage: 'الصفحة الأخيرة', pageNumber: 'الصفحة',
     scrollColumns: 'مرّر أفقياً لعرض جميع الأعمدة', loadingDetails: 'جارٍ تحميل بيانات العميل', close: 'إغلاق', customerListRegion: 'قائمة العملاء؛ مرّر أفقياً لعرض المزيد من الأعمدة'
+    personalAssistant: 'مساعدك الشخصي',
+    personalAssistantIntro: 'اسأل واحصل على مساعدة في أعمال إدارة أوكتوجير.',
+    assistantName: 'مساعد أوكتوجير',
+    assistantHeaderHint: 'مساعدك الذكي لمهام الإدارة.',
+    assistantWelcome: 'كيف أستطيع مساعدتك اليوم؟',
+    assistantWelcomeBody: 'اكتب سؤالك أو صف ما تحتاج إليه. ستُرسل رسالتك إلى واجهة أوكتوجير البرمجية.',
+    assistantYou: 'أنت',
+    assistantThinking: 'جارٍ إعداد الرد…',
+    assistantMessageLabel: 'رسالتك',
+    assistantPlaceholder: 'اكتب رسالتك…',
+    assistantInputHint: 'اضغط Enter للإرسال، أو Shift + Enter لسطر جديد. الحد الأقصى ٤٠٠٠ حرف.',
+    assistantSend: 'إرسال',
+    assistantClear: 'مسح المحادثة',
+    assistantDenied: 'ليس لديك إذن لاستخدام المساعد الشخصي.',
+    assistantInvalidMessage: 'تحقّق من رسالتك ثم حاول مجدداً.',
+    assistantRateLimited: 'طلبات كثيرة. انتظر قليلاً ثم حاول مجدداً.',
+
 };
 
