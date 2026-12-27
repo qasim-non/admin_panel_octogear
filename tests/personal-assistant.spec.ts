@@ -11,8 +11,13 @@ async function login(page: Page) {
         if (path.endsWith('/admin/profile')) return route.fulfill({ json: envelope(profile) });
         if (path.endsWith('/admin/ai/chat')) {
             expect(route.request().headers()['authorization']).toBe('Bearer assistant-test-token');
+            expect(route.request().headers()['accept']).toContain('text/event-stream');
             expect(route.request().postDataJSON()).toEqual({ message: 'Summarize today’s work' });
-            return route.fulfill({ json: envelope({ reply: 'Here is your summary.' }) });
+            return route.fulfill({
+                status: 200,
+                headers: { 'content-type': 'text/event-stream; charset=utf-8', 'cache-control': 'no-cache' },
+                body: 'event: message\\ndata: {"delta":"Here is "}\\n\\nevent: message\\ndata: {"delta":"your summary."}\\n\\nevent: done\\ndata: [DONE]\\n\\n'
+            });
         }
         return route.abort();
     });
@@ -23,12 +28,12 @@ async function login(page: Page) {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
-test('personal assistant sends the message through the authenticated API client', async ({ page }) => {
+test('personal assistant progressively renders authenticated SSE chunks', async ({ page }) => {
     await login(page);
     await page.getByRole('link', { name: 'Personal assistant', exact: true }).click();
     await expect(page).toHaveURL('/assistant');
     await page.getByLabel('Your message', { exact: true }).fill('Summarize today’s work');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
     await expect(page.getByText('Summarize today’s work')).toBeVisible();
-    await expect(page.getByText('Here is your summary.')).toBeVisible();
+    await expect(page.getByText('Here is your summary.', { exact: true })).toBeVisible();
 });
