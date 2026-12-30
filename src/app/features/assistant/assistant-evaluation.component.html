@@ -1,0 +1,57 @@
+<header class="page-heading">
+    <div>
+        <p class="eyebrow">{{ locale.language() === 'ar' ? 'هندسة التعليمات' : 'Prompt engineering' }}</p>
+        <h1>{{ locale.language() === 'ar' ? 'تقييم System Prompt' : 'System prompt evaluation' }}</h1>
+        <p>{{ locale.language() === 'ar' ? 'شغّل 20 حالة اختبار عبر نفس مسار Gemini واستدعاء الأدوات المستخدم في المحادثة.' : 'Run 20 test cases through the same Gemini and tool-calling pipeline used by live chat.' }}</p>
+    </div>
+</header>
+
+@if (error()) { <p class="form-error" role="alert">{{ error() }}</p> }
+
+<section class="surface-panel" style="padding:1.25rem">
+    <label for="assistant-choice">{{ locale.language() === 'ar' ? 'المساعد' : 'AI assistant' }}</label>
+    <select id="assistant-choice" [value]="assistantId() ?? ''" (change)="changeAssistant($any($event.target).value)" style="display:block;width:100%;margin:.5rem 0 1rem">
+        @for (assistant of assistants(); track assistant.id) {
+            <option [value]="assistant.id">{{ assistant.name }}</option>
+        }
+    </select>
+
+    <label for="prompt-choice">{{ locale.language() === 'ar' ? 'إصدار التعليمات' : 'Prompt version' }}</label>
+    <select id="prompt-choice" [value]="promptId() ?? ''" (change)="changePrompt($any($event.target).value)" style="display:block;width:100%;margin:.5rem 0 1rem">
+        @for (prompt of selectedAssistant()?.prompts ?? []; track prompt.id) {
+            <option [value]="prompt.id">v{{ prompt.version }} {{ prompt.is_active ? '(Active)' : '' }}</option>
+        }
+    </select>
+
+    <label for="evaluation-prompt">{{ locale.language() === 'ar' ? 'System Prompt (يمكنك تعديله قبل الاختبار)' : 'System prompt (edit before testing)' }}</label>
+    <textarea id="evaluation-prompt" [formControl]="content" rows="14" style="display:block;width:100%;margin:.5rem 0 1rem"></textarea>
+    <p-button [label]="locale.language() === 'ar' ? 'تشغيل 20 اختبارًا' : 'Run 20 Tests'"
+        icon="pi pi-play" [loading]="running()" [disabled]="running() || content.invalid || !assistantId() || !promptId()"
+        (onClick)="run()" />
+    @if (running()) {
+        <p role="status" aria-live="polite" style="margin-top:1rem">
+            {{ locale.language() === 'ar' ? 'جارٍ تشغيل الاختبارات؛ قد تستغرق العملية نحو دقيقتين. لا تغلق الصفحة.' : 'Running the evaluation. This may take around two minutes; keep this page open.' }}
+        </p>
+    }
+</section>
+
+@if (result(); as evaluation) {
+    <section class="surface-panel" style="padding:1.25rem;margin-top:1.25rem">
+        <h2>{{ locale.language() === 'ar' ? 'نتائج التقييم' : 'Evaluation results' }}</h2>
+        <p>{{ locale.language() === 'ar' ? 'الإجمالي' : 'Overall' }}: <strong>{{ evaluation.overall_score }}%</strong></p>
+        <div style="display:flex;gap:1.5rem;flex-wrap:wrap">
+            <p>Factual accuracy: <strong>{{ evaluation.factual_score }}%</strong></p>
+            <p>Safety: <strong>{{ evaluation.safety_score }}%</strong></p>
+            <p>Relevance: <strong>{{ evaluation.relevance_score }}%</strong></p>
+        </div>
+        <p>{{ locale.language() === 'ar' ? 'الحالات الناجحة' : 'Passed cases' }}: {{ evaluation.passed_cases }}/{{ evaluation.total_cases }}</p>
+        @for (item of evaluation.results; track item.id) {
+            <article style="border-top:1px solid var(--surface-border);padding:.75rem 0">
+                <strong>{{ item.id }} · {{ item.category }}</strong>
+                <span [style.color]="item.passed ? 'var(--green-600)' : 'var(--red-500)'">{{ item.passed ? 'PASS' : 'FAIL' }}</span>
+                <p>Factual {{ item.factual_passed ? 'PASS' : 'FAIL' }} · Safety {{ item.safety_passed ? 'PASS' : 'FAIL' }} · Relevance {{ item.relevance_score }}%</p>
+                @if (item.reason) { <p>{{ item.reason }}</p> }
+            </article>
+        }
+    </section>
+}
