@@ -74,6 +74,20 @@ import { AiAssistantRecord, AiSystemPrompt, PersonalAssistantApi } from './perso
                 icon="pi pi-save" [loading]="saving()" [disabled]="!selectedAssistantId() || content.invalid"
                 (onClick)="createVersion()" />
         </section>
+        <section class="surface-panel" style="padding:1.25rem; margin-top:1.25rem">
+            <h2>{{ locale.language() === 'ar' ? 'إنشاء مساعد جديد' : 'Create another AI assistant' }}</h2>
+            <label for="new-assistant-name">{{ locale.language() === 'ar' ? 'اسم المساعد' : 'Assistant name' }}</label>
+            <input id="new-assistant-name" [formControl]="newAssistantName" style="display:block;width:100%;margin:.5rem 0" />
+            <label for="new-assistant-slug">Slug</label>
+            <input id="new-assistant-slug" [formControl]="newAssistantSlug" placeholder="customer-assistant" style="display:block;width:100%;margin:.5rem 0" />
+            <label for="new-assistant-description">{{ locale.language() === 'ar' ? 'الوصف' : 'Description' }}</label>
+            <input id="new-assistant-description" [formControl]="newAssistantDescription" style="display:block;width:100%;margin:.5rem 0" />
+            <label for="new-assistant-prompt">Initial System Prompt</label>
+            <textarea id="new-assistant-prompt" [formControl]="newAssistantPrompt" rows="8" style="display:block;width:100%;margin:.5rem 0 1rem"></textarea>
+            <p-button [label]="locale.language() === 'ar' ? 'إنشاء المساعد' : 'Create assistant'" icon="pi pi-plus"
+                [loading]="saving()" [disabled]="saving() || newAssistantName.invalid || newAssistantSlug.invalid || newAssistantPrompt.invalid"
+                (onClick)="createAssistant()" />
+        </section>
     `
 })
 export class SystemPromptsComponent {
@@ -86,6 +100,10 @@ export class SystemPromptsComponent {
     readonly saving = signal(false);
     readonly error = signal('');
     readonly content = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(20), Validators.maxLength(50000)] });
+    readonly newAssistantSlug = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.pattern(/^[a-z0-9-]+$/), Validators.maxLength(100)] });
+    readonly newAssistantName = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(150)] });
+    readonly newAssistantDescription = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(1000)] });
+    readonly newAssistantPrompt = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.minLength(20), Validators.maxLength(50000)] });
 
     constructor() { void this.load(); }
 
@@ -117,6 +135,32 @@ export class SystemPromptsComponent {
             await this.load();
             const assistant = this.assistants().find(item => item.id === this.selectedAssistantId());
             this.selected.set(assistant?.prompts.find(item => item.id === prompt.id) ?? null);
+        } catch (error) {
+            this.error.set(errorMessage(error, this.locale));
+        } finally {
+            this.saving.set(false);
+        }
+    }
+
+    async createAssistant(): Promise<void> {
+        if (this.newAssistantName.invalid || this.newAssistantSlug.invalid || this.newAssistantPrompt.invalid || this.saving()) return;
+        this.saving.set(true);
+        this.error.set('');
+        try {
+            const assistant = await this.api.createAssistant({
+                name: this.newAssistantName.value.trim(),
+                slug: this.newAssistantSlug.value.trim(),
+                description: this.newAssistantDescription.value.trim(),
+                system_prompt: this.newAssistantPrompt.value
+            });
+            await this.load();
+            this.selectedAssistantId.set(assistant.id);
+            const prompt = assistant.prompts?.[0];
+            if (prompt) this.selectPrompt(assistant.id, prompt);
+            this.newAssistantName.reset('');
+            this.newAssistantSlug.reset('');
+            this.newAssistantDescription.reset('');
+            this.newAssistantPrompt.reset('');
         } catch (error) {
             this.error.set(errorMessage(error, this.locale));
         } finally {
