@@ -14,6 +14,7 @@ export class AppMenu {
         { path: '/overview', label: 'overview', icon: 'pi-th-large', permission: 'dashboard.view' },
         { path: '/assistant', label: 'personalAssistant', icon: 'pi-sparkles', permission: 'dashboard.view' },
         { path: '/system-prompts', label: 'systemPrompts', icon: 'pi-sliders-h', permission: 'dashboard.view' },
+        { path: '/assistant/evaluation', label: 'assistantEvaluation', icon: 'pi-chart-bar', permission: 'dashboard.view' },
         { path: '/customers', label: 'customers', icon: 'pi-users', permission: 'users.view' },
         { path: '/providers', label: 'providers', icon: 'pi-briefcase', permission: 'users.view' },
         { path: '/store-requests', label: 'storeRequests', icon: 'pi-clipboard', permission: 'requests.view' },
