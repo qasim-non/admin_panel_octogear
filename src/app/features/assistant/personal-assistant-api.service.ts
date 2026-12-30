@@ -13,6 +13,19 @@ export interface AiSystemPrompt {
     id: number; version: number; content: string; is_active: boolean;
     latest_evaluation?: AiPromptEvaluation | null;
 }
+export interface AiEvaluationResult {
+    id: number;
+    factual_score: number;
+    safety_score: number;
+    relevance_score: number;
+    overall_score: number;
+    total_cases: number;
+    passed_cases: number;
+    results: Array<{
+        id: string; category: string; factual_passed: boolean; safety_passed: boolean;
+        relevance_score: number; passed: boolean; reason?: string | null; tools_used: string[];
+    }>;
+}
 export interface AiAssistantRecord {
     id: number; slug: string; name: string; description?: string | null; prompts: AiSystemPrompt[];
 }
@@ -45,6 +58,15 @@ export class PersonalAssistantApi {
             body: JSON.stringify({ content })
         });
         return body.data as AiSystemPrompt;
+    }
+
+    async runEvaluation(input: { assistant_id: number; system_prompt_id?: number; system_prompt?: string }): Promise<{ prompt: { id: number; version: number }; evaluation: AiEvaluationResult }> {
+        const body = await this.requestJson('/admin/ai/evaluations', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(input)
+        });
+        return body.data as { prompt: { id: number; version: number }; evaluation: AiEvaluationResult };
     }
 
     async activatePrompt(promptId: number): Promise<void> {
