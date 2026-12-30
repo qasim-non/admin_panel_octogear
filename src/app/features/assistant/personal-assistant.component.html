@@ -18,6 +18,20 @@
         </div>
     </header>
 
+    @if (capabilities().length) {
+        <section class="assistant-capabilities" [attr.aria-label]="locale.language() === 'ar' ? 'ما الذي يمكنك فعله' : 'What you can do'">
+            <h3>{{ locale.language() === 'ar' ? 'ما الذي يمكنك فعله' : 'What you can do' }}</h3>
+            <div class="assistant-capability-list">
+                @for (tool of capabilities(); track tool.name) {
+                    <article class="assistant-capability">
+                        <strong>{{ toolLabel(tool.name) }}</strong>
+                        <p>{{ toolDescription(tool.name) }}</p>
+                    </article>
+                }
+            </div>
+        </section>
+    }
+
     <div class="assistant-history" aria-live="polite" aria-relevant="additions">
         @if (!messages().length) {
             <div class="assistant-welcome">
@@ -40,6 +54,14 @@
             </div>
         }
     </div>
+
+    @if (toolActivity()) {
+        <p class="assistant-tool-status" role="status">
+            {{ locale.language() === 'ar'
+                ? (toolActivity()?.status === 'running' ? 'جارٍ جلب البيانات من النظام…' : 'تم جلب البيانات، جارٍ إعداد الرد…')
+                : (toolActivity()?.status === 'running' ? 'Retrieving authorized data…' : 'Data retrieved. Preparing the answer…') }}
+        </p>
+    }
 
     @if (error()) {
         <p class="assistant-error" role="alert">{{ error() }}</p>
