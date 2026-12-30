@@ -4,7 +4,7 @@ import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { errorMessage } from '../../core/api-client';
 import { LocaleService } from '../../core/locale.service';
-import { PersonalAssistantApi } from './personal-assistant-api.service';
+import { AssistantToolActivity, AssistantToolCapability, PersonalAssistantApi } from './personal-assistant-api.service';
 
 interface AssistantMessage {
     role: 'user' | 'assistant';
@@ -24,8 +24,41 @@ export class PersonalAssistantComponent {
 
     readonly message = new FormControl('', { nonNullable: true, validators: [Validators.maxLength(4000)] });
     readonly messages = signal<AssistantMessage[]>([]);
+    readonly capabilities = signal<AssistantToolCapability[]>([]);
+    readonly toolActivity = signal<AssistantToolActivity | null>(null);
     readonly sending = signal(false);
     readonly error = signal('');
+
+    constructor() {
+        void this.loadCapabilities();
+    }
+
+    async loadCapabilities(): Promise<void> {
+        try {
+            this.capabilities.set(await this.api.getCapabilities());
+        } catch {
+            // Capability hints are optional; Laravel still enforces every tool call.
+            this.capabilities.set([]);
+        }
+    }
+
+    toolLabel(name: string): string {
+        const arabic = this.locale.language() === 'ar';
+        if (name === 'get_order_details') return arabic ? 'عرض تفاصيل الطلب' : 'View order details';
+        if (name === 'get_today_sales_statistics') return arabic ? 'إحصائيات مبيعات اليوم' : "Today's sales statistics";
+        return name;
+    }
+
+    toolDescription(name: string): string {
+        const arabic = this.locale.language() === 'ar';
+        if (name === 'get_order_details') return arabic
+            ? 'يمكنك سؤال المساعد عن طلب محدد إذا كانت صلاحية عرض الطلبات متاحة لحسابك.'
+            : 'Ask about a specific order when your account has permission to view orders.';
+        if (name === 'get_today_sales_statistics') return arabic
+            ? 'يمكنك طلب عدد المدفوعات المكتملة وإجمالي مبيعات اليوم إذا كان حسابك يملك صلاحية لوحة المعلومات.'
+            : 'Ask for today’s paid-payment count and sales total when your account can view the dashboard.';
+        return '';
+    }
 
     async send(): Promise<void> {
         const prompt = this.message.value.trim();
@@ -42,6 +75,7 @@ export class PersonalAssistantComponent {
 
         try {
             await this.api.send(prompt, chunk => {
+                this.toolActivity.set(null);
                 this.messages.update(current => {
                     const updated = [...current];
                     const last = updated[updated.length - 1];
@@ -50,7 +84,7 @@ export class PersonalAssistantComponent {
                     }
                     return updated;
                 });
-            });
+            }, undefined, activity => this.toolActivity.set(activity));
         } catch (error) {
             if (error instanceof HttpErrorResponse && error.status === 403) {
                 this.error.set(this.locale.t('assistantDenied'));
@@ -76,6 +110,7 @@ export class PersonalAssistantComponent {
     clear(): void {
         if (this.sending()) return;
         this.messages.set([]);
+        this.toolActivity.set(null);
         this.error.set('');
     }
 }
