@@ -5,6 +5,17 @@ import { LocaleService } from '../../core/locale.service';
 import { SessionService } from '../../core/session.service';
 
 export interface AssistantToolCapability { name: string; description: string; }
+export interface AiPromptEvaluation {
+    id: number; factual_score: number; safety_score: number; relevance_score: number;
+    overall_score: number; total_cases: number; passed_cases: number;
+}
+export interface AiSystemPrompt {
+    id: number; version: number; content: string; is_active: boolean;
+    latest_evaluation?: AiPromptEvaluation | null;
+}
+export interface AiAssistantRecord {
+    id: number; slug: string; name: string; description?: string | null; prompts: AiSystemPrompt[];
+}
 export interface AssistantToolActivity { name: string; status: 'running' | 'completed'; }
 
 @Injectable({ providedIn: 'root' })
@@ -12,6 +23,62 @@ export class PersonalAssistantApi {
     private readonly settings = inject(AppSettings);
     private readonly locale = inject(LocaleService);
     private readonly session = inject(SessionService);
+
+    async getAssistants(): Promise<AiAssistantRecord[]> {
+        const body = await this.requestJson('/admin/ai/assistants', { method: 'GET' });
+        return Array.isArray(body.data) ? body.data as AiAssistantRecord[] : [];
+    }
+
+    async createAssistant(input: { slug: string; name: string; description?: string; system_prompt: string }): Promise<AiAssistantRecord> {
+        const body = await this.requestJson('/admin/ai/assistants', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(input)
+        });
+        return body.data as AiAssistantRecord;
+    }
+
+    async createPrompt(assistantId: number, content: string): Promise<AiSystemPrompt> {
+        const body = await this.requestJson(`/admin/ai/assistants/${assistantId}/prompts`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ content })
+        });
+        return body.data as AiSystemPrompt;
+    }
+
+    async activatePrompt(promptId: number): Promise<void> {
+        await this.requestJson(`/admin/ai/system-prompts/${promptId}/activate`, { method: 'PUT' });
+    }
+
+    private async requestJson(path: string, init: RequestInit = {}): Promise<{ data?: unknown }> {
+        const baseUrl = this.settings.apiBaseUrl();
+        const token = this.session.token();
+        if (!baseUrl || !token) throw new Error('An authenticated session is required');
+
+        const response = await fetch(`${baseUrl}${path}`, {
+            ...init,
+            headers: {
+                Accept: 'application/json',
+                'Accept-Language': this.locale.language(),
+                Authorization: `Bearer ${token}`,
+                ...init.headers
+            },
+            cache: 'no-store'
+        });
+
+        const body = await response.json().catch(() => null);
+        if (!response.ok) {
+            if (response.status === 401) this.session.expire(token);
+            throw new HttpErrorResponse({
+                status: response.status,
+                statusText: response.statusText,
+                url: response.url,
+                error: body
+            });
+        }
+        return body ?? {};
+    }
 
     async getCapabilities(): Promise<AssistantToolCapability[]> {
         const baseUrl = this.settings.apiBaseUrl();
