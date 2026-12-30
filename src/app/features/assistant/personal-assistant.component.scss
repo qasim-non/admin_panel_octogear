@@ -29,3 +29,11 @@
     .assistant-composer { padding: 16px; }
     .assistant-composer-footer { align-items: flex-start; flex-direction: column; }
 }
+
+.assistant-capabilities { padding: 16px 24px; border-bottom: 1px solid #e8ebf0; background: #fff; }
+.assistant-capabilities h3 { margin: 0 0 10px; color: #242c41; font-size: 12px; font-weight: 700; }
+.assistant-capability-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+.assistant-capability { padding: 11px 12px; border: 1px solid #e4e8ef; border-radius: 9px; background: #fafbfc; }
+.assistant-capability strong { display: block; margin-bottom: 4px; color: #242c41; font-size: 12px; }
+.assistant-capability p { margin: 0; color: #647086; font-size: 11px; line-height: 1.6; }
+.assistant-tool-status { margin: 0; padding: 8px 24px; color: #647086; background: #fafbfc; font-size: 11px; }
