@@ -82,6 +82,9 @@ export class AssistantEvaluationComponent {
             const response = await this.api.runEvaluation(input);
             this.result.set(response.evaluation);
             await this.load();
+            this.promptId.set(response.prompt.id);
+            const savedPrompt = this.selectedAssistant()?.prompts.find(item => item.id === response.prompt.id);
+            if (savedPrompt) this.content.setValue(savedPrompt.content);
         } catch (error) {
             this.error.set(errorMessage(error, this.locale));
         } finally {
