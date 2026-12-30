@@ -4,13 +4,54 @@ import { AppSettings } from '../../core/app-settings';
 import { LocaleService } from '../../core/locale.service';
 import { SessionService } from '../../core/session.service';
 
+export interface AssistantToolCapability { name: string; description: string; }
+export interface AssistantToolActivity { name: string; status: 'running' | 'completed'; }
+
 @Injectable({ providedIn: 'root' })
 export class PersonalAssistantApi {
     private readonly settings = inject(AppSettings);
     private readonly locale = inject(LocaleService);
     private readonly session = inject(SessionService);
 
-    async send(message: string, onChunk: (chunk: string) => void, signal?: AbortSignal): Promise<void> {
+    async getCapabilities(): Promise<AssistantToolCapability[]> {
+        const baseUrl = this.settings.apiBaseUrl();
+        const token = this.session.token();
+
+        if (!baseUrl || !token) {
+            throw new Error('An authenticated session is required');
+        }
+
+        const response = await fetch(`${baseUrl}/admin/ai/capabilities`, {
+            method: 'GET',
+            headers: {
+                Accept: 'application/json',
+                'Accept-Language': this.locale.language(),
+                Authorization: `Bearer ${token}`
+            },
+            cache: 'no-store'
+        });
+
+        if (!response.ok) {
+            const body = await response.json().catch(() => null);
+            if (response.status === 401) this.session.expire(token);
+            throw new HttpErrorResponse({
+                status: response.status,
+                statusText: response.statusText,
+                url: response.url,
+                error: body
+            });
+        }
+
+        const body = await response.json() as { data?: { tools?: AssistantToolCapability[] } };
+        return Array.isArray(body.data?.tools) ? body.data.tools : [];
+    }
+
+    async send(
+        message: string,
+        onChunk: (chunk: string) => void,
+        signal?: AbortSignal,
+        onTool?: (activity: AssistantToolActivity) => void
+    ): Promise<void> {
         const baseUrl = this.settings.apiBaseUrl();
         const token = this.session.token();
 
@@ -68,11 +109,18 @@ export class PersonalAssistantApi {
                 return;
             }
 
-            let parsed: { delta?: unknown; message?: unknown };
+            let parsed: { delta?: unknown; message?: unknown; name?: unknown; status?: unknown };
             try {
-                parsed = JSON.parse(payload) as { delta?: unknown; message?: unknown };
+                parsed = JSON.parse(payload) as { delta?: unknown; message?: unknown; name?: unknown; status?: unknown };
             } catch {
                 throw new Error('The assistant sent an invalid stream event');
+            }
+
+            if (event === 'tool') {
+                if (typeof parsed.name === 'string' && (parsed.status === 'running' || parsed.status === 'completed')) {
+                    onTool?.({ name: parsed.name, status: parsed.status });
+                }
+                return;
             }
 
             if (event === 'error') {
