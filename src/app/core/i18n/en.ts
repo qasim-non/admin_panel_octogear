@@ -380,5 +380,8 @@ export const en = {
     assistantInvalidMessage: 'Please check your message and try again.',
     assistantRateLimited: 'Too many requests. Please wait and try again.',
 
+    systemPrompts: 'AI system prompts',
+    assistantEvaluation: 'Prompt evaluation',
+
 };
 export type TextKey = keyof typeof en;
