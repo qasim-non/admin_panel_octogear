@@ -382,5 +382,8 @@ export const ar: Record<TextKey, string> = {
     assistantInvalidMessage: 'تحقّق من رسالتك ثم حاول مجدداً.',
     assistantRateLimited: 'طلبات كثيرة. انتظر قليلاً ثم حاول مجدداً.',
 
+    systemPrompts: 'تعليمات أنظمة الذكاء الاصطناعي',
+    assistantEvaluation: 'تقييم التعليمات',
+
 };
 
