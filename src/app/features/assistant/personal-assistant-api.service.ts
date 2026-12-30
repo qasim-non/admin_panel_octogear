@@ -78,14 +78,14 @@ export class PersonalAssistantApi {
         const token = this.session.token();
         if (!baseUrl || !token) throw new Error('An authenticated session is required');
 
+        const headers = new Headers(init.headers);
+        headers.set('Accept', 'application/json');
+        headers.set('Accept-Language', this.locale.language());
+        headers.set('Authorization', `Bearer ${token}`);
+
         const response = await fetch(`${baseUrl}${path}`, {
             ...init,
-            headers: {
-                Accept: 'application/json',
-                'Accept-Language': this.locale.language(),
-                Authorization: `Bearer ${token}`,
-                ...init.headers
-            },
+            headers,
             cache: 'no-store'
         });
 
