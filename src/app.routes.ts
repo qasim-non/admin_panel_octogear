@@ -14,6 +14,7 @@ export const appRoutes: Routes = [
         { path: 'overview', data: { permission: 'dashboard.view' }, loadComponent: () => import('./app/features/overview/overview.component').then(m => m.OverviewComponent) },
         { path: 'assistant', data: { permission: 'dashboard.view' }, loadComponent: () => import('./app/features/assistant/personal-assistant.component').then(m => m.PersonalAssistantComponent) },
         { path: 'system-prompts', data: { permission: 'dashboard.view' }, loadComponent: () => import('./app/features/assistant/system-prompts.component').then(m => m.SystemPromptsComponent) },
+        { path: 'assistant/evaluation', data: { permission: 'dashboard.view' }, loadComponent: () => import('./app/features/assistant/assistant-evaluation.component').then(m => m.AssistantEvaluationComponent) },
         { path: 'car-companies', data: { permission: 'catalog.view', catalogKind: 'companies' }, loadComponent: () => import('./app/features/vehicle-catalog/vehicle-catalog.component').then(m => m.VehicleCatalogComponent) },
         { path: 'car-models', data: { permission: 'catalog.view', catalogKind: 'models' }, loadComponent: () => import('./app/features/vehicle-catalog/vehicle-catalog.component').then(m => m.VehicleCatalogComponent) },
         { path: 'orders', data: { permission: 'orders.view' }, loadComponent: () => import('./app/features/orders/order-directory.component').then(m => m.OrderDirectoryComponent) },
