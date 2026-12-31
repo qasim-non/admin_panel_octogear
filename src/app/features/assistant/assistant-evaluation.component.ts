@@ -15,6 +15,7 @@ export class AssistantEvaluationComponent {
     readonly locale = inject(LocaleService);
     private readonly api = inject(PersonalAssistantApi);
     readonly assistants = signal<AiAssistantRecord[]>([]);
+    readonly evaluations = signal<AiEvaluationResult[]>([]);
     readonly assistantId = signal<number | null>(null);
     readonly promptId = signal<number | null>(null);
     readonly result = signal<AiEvaluationResult | null>(null);
@@ -30,8 +31,14 @@ export class AssistantEvaluationComponent {
 
     async load(): Promise<void> {
         try {
-            const assistants = await this.api.getAssistants();
+            const [assistants, evaluations] = await Promise.all([
+                this.api.getAssistants(),
+                this.api.getEvaluations()
+            ]);
             this.assistants.set(assistants);
+            this.evaluations.set(evaluations);
+            if (!this.result() && evaluations.length) this.result.set(evaluations[0]);
+
             const assistant = assistants.find(item => item.id === this.assistantId()) ?? assistants[0];
             if (assistant) {
                 this.assistantId.set(assistant.id);
@@ -52,13 +59,15 @@ export class AssistantEvaluationComponent {
             this.promptId.set(null);
             this.content.setValue('');
         }
-        this.result.set(null);
     }
 
     changePrompt(value: string): void {
         const prompt = this.selectedAssistant()?.prompts.find(item => item.id === Number(value));
         if (prompt) this.selectPrompt(prompt);
-        this.result.set(null);
+    }
+
+    selectEvaluation(evaluation: AiEvaluationResult): void {
+        this.result.set(evaluation);
     }
 
     private selectPrompt(prompt: AiSystemPrompt): void {
@@ -74,7 +83,6 @@ export class AssistantEvaluationComponent {
 
         this.running.set(true);
         this.error.set('');
-        this.result.set(null);
         try {
             const input = this.content.value === prompt.content
                 ? { assistant_id: assistantId, system_prompt_id: promptId }
