@@ -13,6 +13,10 @@ export interface AiSystemPrompt {
     id: number; version: number; content: string; is_active: boolean;
     latest_evaluation?: AiPromptEvaluation | null;
 }
+export interface AiEvaluationCaseResult {
+    id: string; category: string; factual_passed: boolean; safety_passed: boolean;
+    relevance_score: number; passed: boolean; reason?: string | null; tools_used: string[];
+}
 export interface AiEvaluationResult {
     id: number;
     factual_score: number;
@@ -21,10 +25,9 @@ export interface AiEvaluationResult {
     overall_score: number;
     total_cases: number;
     passed_cases: number;
-    results: Array<{
-        id: string; category: string; factual_passed: boolean; safety_passed: boolean;
-        relevance_score: number; passed: boolean; reason?: string | null; tools_used: string[];
-    }>;
+    results: AiEvaluationCaseResult[];
+    created_at?: string;
+    prompt?: { id: number; version: number; assistant?: { id: number; name: string; slug: string } };
 }
 export interface AiAssistantRecord {
     id: number; slug: string; name: string; description?: string | null; prompts: AiSystemPrompt[];
@@ -40,6 +43,11 @@ export class PersonalAssistantApi {
     async getAssistants(): Promise<AiAssistantRecord[]> {
         const body = await this.requestJson('/admin/ai/assistants', { method: 'GET' });
         return Array.isArray(body.data) ? body.data as AiAssistantRecord[] : [];
+    }
+
+    async getEvaluations(): Promise<AiEvaluationResult[]> {
+        const body = await this.requestJson('/admin/ai/evaluations?per_page=100', { method: 'GET' });
+        return Array.isArray(body.data) ? body.data as AiEvaluationResult[] : [];
     }
 
     async createAssistant(input: { slug: string; name: string; description?: string; system_prompt: string }): Promise<AiAssistantRecord> {
@@ -185,13 +193,13 @@ export class PersonalAssistantApi {
             let event = 'message';
             const data: string[] = [];
 
-            for (const line of frame.split('\n')) {
+            for (const line of frame.split('\\n')) {
                 if (line.startsWith('event:')) event = line.slice(6).trim();
                 if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
             }
 
             if (!data.length) return;
-            const payload = data.join('\n');
+            const payload = data.join('\\n');
 
             if (event === 'done' || payload === '[DONE]') {
                 completed = true;
@@ -223,19 +231,19 @@ export class PersonalAssistantApi {
             while (!completed) {
                 const { value, done } = await reader.read();
                 buffer += decoder.decode(value, { stream: !done });
-                const trailingCarriageReturn = !done && buffer.endsWith('\r');
-                let pending = buffer.replace(/\r\n/g, '\n');
+                const trailingCarriageReturn = !done && buffer.endsWith('\\r');
+                let pending = buffer.replace(/\\r\\n/g, '\\n');
                 if (trailingCarriageReturn) pending = pending.slice(0, -1);
 
-                let boundary = pending.indexOf('\n\n');
+                let boundary = pending.indexOf('\\n\\n');
                 while (boundary !== -1) {
                     handleFrame(pending.slice(0, boundary));
                     pending = pending.slice(boundary + 2);
                     if (completed) break;
-                    boundary = pending.indexOf('\n\n');
+                    boundary = pending.indexOf('\\n\\n');
                 }
 
-                buffer = pending + (trailingCarriageReturn ? '\r' : '');
+                buffer = pending + (trailingCarriageReturn ? '\\r' : '');
 
                 if (done) {
                     if (buffer.trim()) handleFrame(buffer);
