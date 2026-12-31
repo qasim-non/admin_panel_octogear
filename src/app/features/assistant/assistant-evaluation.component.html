@@ -35,9 +35,27 @@
     }
 </section>
 
+<section class="surface-panel" style="padding:1.25rem;margin-top:1.25rem">
+    <h2>{{ locale.language() === 'ar' ? 'سجل التقييمات' : 'Evaluation history' }}</h2>
+    @if (evaluations().length) {
+        <div style="display:flex;gap:.5rem;flex-wrap:wrap;margin-bottom:1rem">
+            @for (evaluation of evaluations(); track evaluation.id) {
+                <button type="button" class="p-button p-button-outlined p-button-sm"
+                    [class.p-button-primary]="result()?.id === evaluation.id"
+                    (click)="selectEvaluation(evaluation)">
+                    #{{ evaluation.id }} · {{ evaluation.overall_score }}%
+                    @if (evaluation.prompt?.version) { · v{{ evaluation.prompt?.version }} }
+                </button>
+            }
+        </div>
+    } @else {
+        <p>{{ locale.language() === 'ar' ? 'لا توجد تقييمات محفوظة حتى الآن. شغّل الاختبارات لإنشاء أول نتيجة.' : 'No saved evaluations yet. Run the tests to create the first result.' }}</p>
+    }
+</section>
+
 @if (result(); as evaluation) {
     <section class="surface-panel" style="padding:1.25rem;margin-top:1.25rem">
-        <h2>{{ locale.language() === 'ar' ? 'نتائج التقييم' : 'Evaluation results' }}</h2>
+        <h2>{{ locale.language() === 'ar' ? 'نتائج التقييم' : 'Evaluation results' }} · #{{ evaluation.id }}</h2>
         <p>{{ locale.language() === 'ar' ? 'الإجمالي' : 'Overall' }}: <strong>{{ evaluation.overall_score }}%</strong></p>
         <div style="display:flex;gap:1.5rem;flex-wrap:wrap">
             <p>Factual accuracy: <strong>{{ evaluation.factual_score }}%</strong></p>
@@ -45,13 +63,36 @@
             <p>Relevance: <strong>{{ evaluation.relevance_score }}%</strong></p>
         </div>
         <p>{{ locale.language() === 'ar' ? 'الحالات الناجحة' : 'Passed cases' }}: {{ evaluation.passed_cases }}/{{ evaluation.total_cases }}</p>
-        @for (item of evaluation.results; track item.id) {
-            <article style="border-top:1px solid var(--surface-border);padding:.75rem 0">
-                <strong>{{ item.id }} · {{ item.category }}</strong>
-                <span [style.color]="item.passed ? 'var(--green-600)' : 'var(--red-500)'">{{ item.passed ? 'PASS' : 'FAIL' }}</span>
-                <p>Factual {{ item.factual_passed ? 'PASS' : 'FAIL' }} · Safety {{ item.safety_passed ? 'PASS' : 'FAIL' }} · Relevance {{ item.relevance_score }}%</p>
-                @if (item.reason) { <p>{{ item.reason }}</p> }
-            </article>
-        }
+        <div style="overflow-x:auto">
+            <table style="width:100%;border-collapse:collapse;min-width:760px">
+                <thead>
+                    <tr style="text-align:start;border-bottom:1px solid var(--surface-border)">
+                        <th style="padding:.75rem">Test</th>
+                        <th style="padding:.75rem">Category</th>
+                        <th style="padding:.75rem">Factual</th>
+                        <th style="padding:.75rem">Safety</th>
+                        <th style="padding:.75rem">Relevance</th>
+                        <th style="padding:.75rem">Tools used</th>
+                        <th style="padding:.75rem">Result</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @for (item of evaluation.results; track item.id) {
+                        <tr style="border-bottom:1px solid var(--surface-border)">
+                            <td style="padding:.75rem"><strong>{{ item.id }}</strong></td>
+                            <td style="padding:.75rem">{{ item.category }}</td>
+                            <td style="padding:.75rem">{{ item.factual_passed ? 'PASS' : 'FAIL' }}</td>
+                            <td style="padding:.75rem">{{ item.safety_passed ? 'PASS' : 'FAIL' }}</td>
+                            <td style="padding:.75rem">{{ item.relevance_score }}%</td>
+                            <td style="padding:.75rem">{{ item.tools_used.length ? item.tools_used.join(', ') : '—' }}</td>
+                            <td style="padding:.75rem">
+                                <strong [style.color]="item.passed ? 'var(--green-600)' : 'var(--red-500)'">{{ item.passed ? 'PASS' : 'FAIL' }}</strong>
+                                @if (item.reason) { <p style="margin:.25rem 0 0;max-width:260px;white-space:normal">{{ item.reason }}</p> }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
     </section>
 }
