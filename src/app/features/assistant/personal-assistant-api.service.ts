@@ -193,13 +193,13 @@ export class PersonalAssistantApi {
             let event = 'message';
             const data: string[] = [];
 
-            for (const line of frame.split('\\n')) {
+            for (const line of frame.split('\n')) {
                 if (line.startsWith('event:')) event = line.slice(6).trim();
                 if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
             }
 
             if (!data.length) return;
-            const payload = data.join('\\n');
+            const payload = data.join('\n');
 
             if (event === 'done' || payload === '[DONE]') {
                 completed = true;
@@ -231,19 +231,19 @@ export class PersonalAssistantApi {
             while (!completed) {
                 const { value, done } = await reader.read();
                 buffer += decoder.decode(value, { stream: !done });
-                const trailingCarriageReturn = !done && buffer.endsWith('\\r');
-                let pending = buffer.replace(/\\r\\n/g, '\\n');
+                const trailingCarriageReturn = !done && buffer.endsWith('\r');
+                let pending = buffer.replace(/\r\n/g, '\n');
                 if (trailingCarriageReturn) pending = pending.slice(0, -1);
 
-                let boundary = pending.indexOf('\\n\\n');
+                let boundary = pending.indexOf('\n\n');
                 while (boundary !== -1) {
                     handleFrame(pending.slice(0, boundary));
                     pending = pending.slice(boundary + 2);
                     if (completed) break;
-                    boundary = pending.indexOf('\\n\\n');
+                    boundary = pending.indexOf('\n\n');
                 }
 
-                buffer = pending + (trailingCarriageReturn ? '\\r' : '');
+                buffer = pending + (trailingCarriageReturn ? '\r' : '');
 
                 if (done) {
                     if (buffer.trim()) handleFrame(buffer);
